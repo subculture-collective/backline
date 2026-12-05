@@ -256,3 +256,28 @@ installed file name to its SHA-256. The deploy keys' forced commands, the web
 profile's `pre_deploy_command`, the native profile's `code_sha256` and the
 registrations' `code_folder` and `code_sha256` name or pin that folder. A change
 to any installed script needs a new folder and those updates.
+
+## Admit a backend dependency change
+
+The native lane refuses a revision whose `backend/package.json` differs from
+the pinned release trees, or whose lock changes packages outside the seven
+reviewed modules. Admit such a change on Dozor before it reaches main:
+
+1. Stage a copy of each role's live dependency graph beside it, as
+   `backend/.ci-node-modules-<tag>`. In the copy, replace only the packages
+   whose lock entries changed, from registry tarballs that match the lock's
+   integrity hashes and have no install hooks, and remove the entries the new
+   lock drops. Check that every lock entry matches the copy, and that nothing
+   outside the changed packages differs from the live graph.
+2. Check the backup receipt and readiness. Stop the bot resume timer, the API
+   and the bot. Exchange each `node_modules` entry with its copy, then replace
+   both roles' `package.json` and `package-lock.json` with the release's files.
+   Start the API, wait for readiness, start the bot, and require a fresh bot
+   heartbeat. On failure, exchange back and restore the previous files.
+3. In the native profile, pin the new `package.json` hash in both roles'
+   `source_sha256`, and set each `graph_path` to the role's resolved
+   `node_modules`. Keep the previous profile, graphs and files.
+
+When main then carries the same files, the native lane reports
+`already-current` and the dashboard lane proceeds. The 2026-12-05 admission and
+its rollback are under `/srv/apps/backline-native/deploy/state/admission-20261205/`.
