@@ -241,3 +241,18 @@ without another migration. CI uses `HOMELAB_WEB_DEPLOY_KEY` and
 `HOMELAB_WEB_KNOWN_HOSTS`; application secrets are absent from the dashboard
 image and its CI inputs. Independent public/source byte comparison and the
 native health/data-boundary checks complete the rollout.
+
+## Host files on Dozor
+
+Both lanes run as `patrick`. Their operator-owned files live under
+`/srv/apps/backline-native/deploy/` and `/srv/apps/backline-web/deploy/`:
+`profile.json`, the dashboard's `compose.json`, and `state/`, which holds
+`registration.json`, receipts and the native source cache. The scripts in
+`scripts/ci/` are installed root-owned in
+`/usr/local/lib/fleet-deploy/backline-native/<id>/` and
+`/usr/local/lib/fleet-deploy/backline-web/<id>/`. `<id>` is the SHA-256 of
+`json.dumps(code_sha256, sort_keys=True)`, where `code_sha256` maps each
+installed file name to its SHA-256. The deploy keys' forced commands, the web
+profile's `pre_deploy_command`, the native profile's `code_sha256` and the
+registrations' `code_folder` and `code_sha256` name or pin that folder. A change
+to any installed script needs a new folder and those updates.
