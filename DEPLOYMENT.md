@@ -241,3 +241,58 @@ without another migration. CI uses `HOMELAB_WEB_DEPLOY_KEY` and
 `HOMELAB_WEB_KNOWN_HOSTS`; application secrets are absent from the dashboard
 image and its CI inputs. Independent public/source byte comparison and the
 native health/data-boundary checks complete the rollout.
+
+## Every main push deploys
+
+The receivers accept only the current main revision, and the native receiver
+waits for all twelve qualification statuses on that revision. Backend CI,
+Tests, Frontend CI, Security qualification and Docker qualification therefore
+run on every push to main, with no path filters. Before 2026-12-06 a push that
+touched only the root, `sdk/` or the documentation ran none of the deploy jobs.
+When such a push landed during a deploy run, the receivers refused that run's
+revision as no longer main, and nothing deployed the newer main.
+
+A run whose revision is no longer main skips both deploy steps with a notice,
+because the newer push has its own run. A push that leaves the backend lock
+unchanged reports `already-current` in the native lane, and the dashboard image
+it deploys differs from the previous one only in its recorded revision.
+
+## Host files on Dozor
+
+Both lanes run as `patrick`. Their operator-owned files live under
+`/srv/apps/backline-native/deploy/` and `/srv/apps/backline-web/deploy/`:
+`profile.json`, the dashboard's `compose.json`, and `state/`, which holds
+`registration.json`, receipts and the native source cache. The scripts in
+`scripts/ci/` are installed root-owned in
+`/usr/local/lib/fleet-deploy/backline-native/<id>/` and
+`/usr/local/lib/fleet-deploy/backline-web/<id>/`. `<id>` is the SHA-256 of
+`json.dumps(code_sha256, sort_keys=True)`, where `code_sha256` maps each
+installed file name to its SHA-256. The deploy keys' forced commands, the web
+profile's `pre_deploy_command`, the native profile's `code_sha256` and the
+registrations' `code_folder` and `code_sha256` name or pin that folder. A change
+to any installed script needs a new folder and those updates.
+
+## Admit a backend dependency change
+
+The native lane refuses a revision whose `backend/package.json` differs from
+the pinned release trees, or whose lock changes packages outside the seven
+reviewed modules. Admit such a change on Dozor before it reaches main:
+
+1. Stage a copy of each role's live dependency graph beside it, as
+   `backend/.ci-node-modules-<tag>`. In the copy, replace only the packages
+   whose lock entries changed, from registry tarballs that match the lock's
+   integrity hashes and have no install hooks, and remove the entries the new
+   lock drops. Check that every lock entry matches the copy, and that nothing
+   outside the changed packages differs from the live graph.
+2. Check the backup receipt and readiness. Stop the bot resume timer, the API
+   and the bot. Exchange each `node_modules` entry with its copy, then replace
+   both roles' `package.json` and `package-lock.json` with the release's files.
+   Start the API, wait for readiness, start the bot, and require a fresh bot
+   heartbeat. On failure, exchange back and restore the previous files.
+3. In the native profile, pin the new `package.json` hash in both roles'
+   `source_sha256`, and set each `graph_path` to the role's resolved
+   `node_modules`. Keep the previous profile, graphs and files.
+
+When main then carries the same files, the native lane reports
+`already-current` and the dashboard lane proceeds. The 2026-12-05 admission and
+its rollback are under `/srv/apps/backline-native/deploy/state/admission-20261205/`.
