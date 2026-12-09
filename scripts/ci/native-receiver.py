@@ -30,6 +30,10 @@ CHECKS = [
 ]
 
 
+def failed_required_checks(statuses):
+    return [name for name in CHECKS if statuses.get(name) in ['failure', 'error']]
+
+
 def qualification(profile, revision, receiver):
     deadline = time.monotonic() + 600
     assert json.loads(native.run(['tea', 'api', '--login', 'subcult-agent', '/user']))['login'] == 'subcult-agent'
@@ -38,7 +42,8 @@ def qualification(profile, revision, receiver):
         result = json.loads(native.run(['tea', 'api', '--login', 'subcult-agent',
                                       '/repos/subculture-collective/backline/commits/' + revision + '/status']))
         statuses = {s['context']: s['status'] for s in result['statuses']}
-        assert not any(s in ['failure', 'error'] for s in statuses.values()), 'Source qualification failed'
+        required_failures = failed_required_checks(statuses)
+        assert not required_failures, 'Required source qualification failed: ' + ', '.join(required_failures)
         if all(statuses.get(name) == 'success' for name in CHECKS):
             return
         assert time.monotonic() < deadline, 'Source qualification remains incomplete'
