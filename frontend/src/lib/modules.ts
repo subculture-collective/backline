@@ -59,6 +59,7 @@ const catalog: Record<string, { name: string; category: string }> = {
     },
     'custom-commands': { name: 'Custom commands', category: 'automation' },
     integrations: { name: 'Integrations', category: 'automation' },
+    'better-embeds': { name: 'Better embeds', category: 'automation' },
     workflows: { name: 'Workflows', category: 'automation' },
     recovery: { name: 'Recovery', category: 'automation' },
     'operator-plugins': { name: 'Extensions', category: 'operator' },
