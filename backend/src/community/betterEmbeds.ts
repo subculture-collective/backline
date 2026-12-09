@@ -2,11 +2,11 @@ import { Client } from 'discord.js';
 
 import { moduleRegistry } from '../modules/registry';
 
-const directReplacements: Record<string, string> = {
-    'x.com': 'fixupx.com',
-    'twitter.com': 'fxtwitter.com',
-    'bsky.app': 'fxbsky.app',
-};
+const directReplacements = new Map([
+    ['x.com', 'fixupx.com'],
+    ['twitter.com', 'fxtwitter.com'],
+    ['bsky.app', 'fxbsky.app'],
+]);
 
 const embedsNowHosts = new Set([
     'instagram.com',
@@ -35,7 +35,7 @@ export function rewriteEmbedUrl(value: string): string | null {
         const url = new URL(value);
         if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
         const host = url.hostname.toLowerCase().replace(/^www\./, '');
-        const directReplacement = directReplacements[host];
+        const directReplacement = directReplacements.get(host);
         if (directReplacement) {
             url.hostname = directReplacement;
             return url.toString();

@@ -4,8 +4,8 @@ import { Client, Partials } from 'discord.js';
 
 import { radioRuntime } from '../audio/radio';
 import { registerAntiSpamEvents } from '../community/antiSpam';
-import { registerBetterEmbedEvents } from '../community/betterEmbeds';
 import { registerAuditEvents } from '../community/audit';
+import { registerBetterEmbedEvents } from '../community/betterEmbeds';
 import { registerLevelingEvents } from '../community/leveling';
 import { registerMemberUtilityEvents } from '../community/memberUtilities';
 import { registerOnboardingEvents } from '../community/onboarding';
