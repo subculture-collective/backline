@@ -202,6 +202,38 @@ existing native files. This lane updates native dependencies. The dashboard
 needs its own image deployment lane, and full Discord actions, voice delivery
 and authenticated browser qualification remain separate checks.
 
+## Qualified native source updates
+
+The dependency lane deliberately refuses source changes. Use this separate
+operator-driven path for backend TypeScript changes that do not alter the
+package lock, Prisma schema, or migrations. From a clean checkout whose backend
+files match the selected current `main` revision, run:
+
+```bash
+scripts/ci/deploy-native-source.sh <full-main-sha> dozor
+```
+
+The command installs dependencies from the lockfile, generates Prisma Client,
+builds TypeScript, and packages only `backend/src` and the compiled
+`backend/dist/src`. Dozor checks that the revision is still `main`, all twelve
+native qualification statuses passed, every transferred source file matches
+the private Git source cache, and the package/schema/migration contract is
+unchanged. The host also requires both native units to be active, API readiness,
+a fresh Discord heartbeat, and a recent verified database restore.
+The installed source must match the selected commit's first parent (apart from
+the bot's four registered API-only source differences); a multi-commit source
+gap is refused for separate qualification.
+
+The host stages source and compiled trees beside each pinned API and bot release,
+then exchanges them while both services are stopped. It records prior trees and
+profile bytes, updates the registered source and compiled hashes, and starts the
+API before the bot. A dedicated systemd recovery unit repairs interrupted source
+transactions before either native service can start. Failed readiness restores
+the previous trees and profile, then verifies the prior services. Source
+transactions and backups remain under the private native state directory for
+inspection. This path does not run migrations or deploy the dashboard image;
+schema changes and dashboard releases retain their separate admission gates.
+
 ## Automatic dashboard deployment
 
 The dashboard image job follows native dependency admission. Frontend pushes
