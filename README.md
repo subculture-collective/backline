@@ -14,7 +14,7 @@ Backline is a release candidate in a private pilot with the SUBCULT community. P
 - **Your server, your rules.** Every module is opt-in per server, configured from the dashboard or `/settings` in Discord, and starts disabled.
 - **Nothing silent.** Moderation and settings changes are durable jobs with a state you can read back. Recovery snapshots are owner-confirmed before anything is restored.
 
-## 23 modules, five groups
+## 24 modules, five groups
 
 | Group                   | Modules                                                                                                                    |
 | ----------------------- | -------------------------------------------------------------------------------------------------------------------------- |

@@ -585,6 +585,21 @@ moduleRegistry.register({
 });
 
 moduleRegistry.register({
+    id: 'better-embeds',
+    description:
+        'Reply with richer preview links for supported social and media posts.',
+    version: 1,
+    schema: z.object({}).strict(),
+    permissions: [PermissionFlagsBits.SendMessages],
+    intents: [
+        GatewayIntentBits.GuildMessages,
+        GatewayIntentBits.MessageContent,
+    ],
+    commands: [],
+    pendingJobPolicy: 'cancel',
+});
+
+moduleRegistry.register({
     id: 'workflows',
     description:
         'Bounded join, provider and manual triggers with filtered, durable channel messages.',
