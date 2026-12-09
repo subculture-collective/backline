@@ -16,7 +16,8 @@ git diff --quiet "$source_revision" -- backend/package.json backend/package-lock
 
 bundle_parts=$(sha256sum scripts/ci/native-source-runtime.py scripts/ci/native-runtime.py scripts/ci/prepare-runtime-patch.py | awk '{printf "%s", $1}')
 bundle_hash=$(printf '%s' "$bundle_parts" | sha256sum | cut -d' ' -f1)
-remote_upload="/tmp/backline-source-${source_revision}-${bundle_hash}"
+receiver_hash=$(sha256sum scripts/ci/native-receiver.py | cut -d' ' -f1)
+remote_upload="/tmp/backline-source-${source_revision}-${bundle_hash}-${receiver_hash}"
 state_payload="/srv/apps/backline-native/deploy/state/source-payload-${source_revision}"
 local_payload=$(mktemp -d)
 trap 'rm -rf "$local_payload"' EXIT
@@ -48,42 +49,75 @@ sudo -n install -d -o root -g root -m 755 "$remote_base"
 sudo -n install -o root -g root -m 755 "$remote_upload/native-source-runtime.py" "$remote_base/native-source-runtime.py"
 sudo -n install -o root -g root -m 755 "$remote_upload/native-runtime.py" "$remote_base/native-runtime.py"
 sudo -n install -o root -g root -m 755 "$remote_upload/prepare-runtime-patch.py" "$remote_base/prepare-runtime-patch.py"
-sudo -n python3 - "$profile" "$remote_upload/native-receiver.py" <<'PYPROFILE'
+sudo -n python3 - "$profile" "$remote_upload/native-receiver.py" "$remote_base" <<'PYPROFILE'
 import hashlib
 import json
 import os
 from pathlib import Path
+import re
+import shlex
 import shutil
 import sys
 import tempfile
 
-profile_path, candidate_path = map(Path, sys.argv[1:])
+profile_path, candidate_path, helper_directory = map(Path, sys.argv[1:])
 profile = json.loads(profile_path.read_text())
 receiver_path = Path(profile['receiver_path'])
-expected = profile['receiver_sha256']
-assert hashlib.sha256(receiver_path.read_bytes()).hexdigest() == expected
-candidate_hash = hashlib.sha256(candidate_path.read_bytes()).hexdigest()
+entrypoint = None
+for line in Path('/home/patrick/.ssh/authorized_keys').read_text().splitlines():
+    match = re.search(r'command="([^"]+)"', line)
+    if not match:
+        continue
+    arguments = shlex.split(match.group(1))
+    if '--profile' in arguments and arguments[arguments.index('--profile') + 1] == str(profile_path):
+        entrypoint = Path(arguments[1])
+        break
+assert entrypoint and entrypoint.name == 'native-receiver.py'
 registration = Path(profile['state']) / 'source-path-registration'
 registration.mkdir(parents=True, exist_ok=True, mode=0o700)
-backup = registration / ('receiver-' + expected + '.previous')
+old_profile = profile_path.read_bytes()
+new_hash = hashlib.sha256(candidate_path.read_bytes()).hexdigest()
+expected_old_hash = profile['code_sha256']['native-receiver.py']
+assert hashlib.sha256(entrypoint.read_bytes()).hexdigest() == expected_old_hash
+backup = registration / ('entrypoint-' + expected_old_hash + '.previous')
 if not backup.exists():
-    shutil.copy2(receiver_path, backup)
+    shutil.copy2(entrypoint, backup)
     os.chmod(backup, 0o600)
-    profile_backup = registration / ('profile-' + expected + '.previous.json')
-    if not profile_backup.exists():
-        shutil.copy2(profile_path, profile_backup)
-        os.chmod(profile_backup, 0o600)
-metadata = receiver_path.stat()
-with tempfile.NamedTemporaryFile(dir=receiver_path.parent, prefix='.receiver-', delete=False) as output:
+profile_backup = registration / ('entrypoint-profile-' + expected_old_hash + '.previous.json')
+if not profile_backup.exists():
+    shutil.copy2(profile_path, profile_backup)
+    os.chmod(profile_backup, 0o600)
+entry_metadata = entrypoint.stat()
+for directory in {entrypoint.parent, receiver_path.parent}:
+    for name in ('native-runtime.py', 'prepare-runtime-patch.py'):
+        helper = helper_directory / name
+        helper_hash = hashlib.sha256(helper.read_bytes()).hexdigest()
+        assert helper_hash == profile['code_sha256'][name]
+        destination = directory / name
+        if destination.exists() and hashlib.sha256(destination.read_bytes()).hexdigest() == helper_hash:
+            continue
+        if destination.exists():
+            helper_backup = registration / (name + '-' + hashlib.sha256(destination.read_bytes()).hexdigest() + '.previous')
+            if not helper_backup.exists():
+                shutil.copy2(destination, helper_backup)
+                os.chmod(helper_backup, 0o600)
+        with tempfile.NamedTemporaryFile(dir=directory, prefix='.' + name + '-', delete=False) as helper_output:
+            helper_temporary = Path(helper_output.name)
+            helper_output.write(helper.read_bytes())
+            helper_output.flush()
+            os.fsync(helper_output.fileno())
+        os.chmod(helper_temporary, 0o755)
+        os.chown(helper_temporary, entry_metadata.st_uid, entry_metadata.st_gid)
+        os.replace(helper_temporary, destination)
+with tempfile.NamedTemporaryFile(dir=entrypoint.parent, prefix='.native-receiver-', delete=False) as output:
     temporary = Path(output.name)
     output.write(candidate_path.read_bytes())
     output.flush()
     os.fsync(output.fileno())
-os.chmod(temporary, 0o755)
-os.chown(temporary, metadata.st_uid, metadata.st_gid)
-os.replace(temporary, receiver_path)
-profile['receiver_sha256'] = candidate_hash
-profile['code_sha256']['native-receiver.py'] = candidate_hash
+os.chmod(temporary, entry_metadata.st_mode & 0o777)
+os.chown(temporary, entry_metadata.st_uid, entry_metadata.st_gid)
+os.replace(temporary, entrypoint)
+profile['code_sha256']['native-receiver.py'] = new_hash
 with tempfile.NamedTemporaryFile(dir=profile_path.parent, prefix='.profile-', mode='w', delete=False) as output:
     temporary_profile = Path(output.name)
     json.dump(profile, output, indent=2)
